@@ -26,10 +26,10 @@ class Database extends Config
      */
     public array $default = [
         'DSN'          => '',
-        'hostname'     => '127.0.0.1',
-        'username'     => 'root',
-        'password'     => 'root',
-        'database'     => 'cafemenu',
+        'hostname'     => 'localhost',
+        'username'     => 'oqkiznsf_vosidiy',
+        'password'     => 'fBn9PJYaxro%',
+        'database'     => 'oqkiznsf_cafemenu_site',
         'DBDriver'     => 'MySQLi',
         'DBPrefix'     => '',
         'pConnect'     => false,
@@ -41,7 +41,7 @@ class Database extends Config
         'compress'     => false,
         'strictOn'     => false,
         'failover'     => [],
-        'port'         => 8889, // 3306 for laravel herd
+        'port'         => 3306,
         'numberNative' => false,
         'foundRows'    => false,
         'dateFormat'   => [

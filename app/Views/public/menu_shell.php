@@ -190,10 +190,6 @@
     </main>
 
     <div class="cart-bar" :class="{ 'is-active': cartHasItems }">
-        <div class="cart-bar__copy">
-            <strong v-if="cafeSlogan" class="cart-bar__title">{{ cafeSlogan }}</strong>
-            <span class="cart-bar__caption">{{ cartBarTitle }}. {{ cartBarCaption }}</span>
-        </div>
         <button
             type="button"
             class="btn cart-bar__button"
