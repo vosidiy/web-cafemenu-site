@@ -29,7 +29,7 @@ $softwareSchema = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= esc($pageTitle) ?></title>
+    <title><?= $pageTitle ?></title>
     <meta name="description" content="<?= esc($pageDescription) ?>">
     <link rel="canonical" href="<?= esc($canonicalUrl) ?>">
     <link rel="alternate" hreflang="ru" href="<?= esc($canonicalUrl) ?>">

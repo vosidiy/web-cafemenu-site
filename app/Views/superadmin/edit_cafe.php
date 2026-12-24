@@ -29,7 +29,7 @@
                     <?php $selectedStatus = menu_old('status', $cafe['status']); ?>
                     <select name="status" class="form-select" required>
                         <?php foreach (['active', 'demo', 'inactive'] as $status): ?>
-                            <option value="<?= esc($status) ?>" <?= $selectedStatus === $status ? 'selected' : '' ?>><?= esc($status) ?></option>
+                            <option value="<?= esc($status) ?>" <?= $selectedStatus === $status ? 'selected' : '' ?>><?= $status ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>

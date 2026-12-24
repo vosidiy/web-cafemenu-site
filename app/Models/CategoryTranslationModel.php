@@ -60,4 +60,15 @@ class CategoryTranslationModel extends Model
             ->orderBy('language_code', 'ASC')
             ->findAll();
     }
+
+    public function getNamesByCafeAndLanguage(int $cafeId, string $languageCode): array
+    {
+        $rows = $this->select('category_translations.category_id, category_translations.name')
+            ->join('categories', 'categories.id = category_translations.category_id')
+            ->where('categories.cafe_id', $cafeId)
+            ->where('category_translations.language_code', $languageCode)
+            ->findAll();
+
+        return array_column($rows, 'name', 'category_id');
+    }
 }

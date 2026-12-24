@@ -8,7 +8,7 @@
     <a title="<?= esc(admin_ui('go_back')) ?>" href="<?= site_url('admin') ?>" class="btn btn-neutral btn-icon">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-left-icon lucide-arrow-left"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
     </a> <span class="px-2 text-muted"> /</span>
-    <h2 class="text-3xl"><?= esc(admin_ui($title)) ?></h2>
+    <h2 class="text-3xl"><?= admin_ui($title) ?></h2>
 </header>
 
 <div class="card">
@@ -25,7 +25,7 @@
                 <div style="border-left:4px solid var(--primary-300)" class="pl-3 mb-6">
                     <div class="mb-3">
                         <label class="form-label">
-                            <?= esc(admin_ui('item_name_label')) ?>: <?= esc(($language['flag'] ?? '') . ' ' . $language['native_label']) ?>
+                            <?= admin_ui('item_name_label') ?>: <?= esc(($language['flag'] ?? '') . ' ' . $language['native_label']) ?>
                             <?php if ($languageCode === $defaultLanguage): ?>
                                 <span class="text-danger">*</span>
                             <?php endif; ?>
@@ -36,25 +36,25 @@
                         >
                     </div>
                     <div class="mb-3">
-                        <label class="form-label"><?= esc(admin_ui('description_label')) ?>: <?= esc(($language['flag'] ?? '') . ' ' . $language['native_label']) ?></label>
+                        <label class="form-label"><?= admin_ui('description_label') ?>: <?= esc(($language['flag'] ?? '') . ' ' . $language['native_label']) ?></label>
                         <textarea name="translations[<?= esc($languageCode) ?>][description]" class="form-control" rows="2" placeholder="Optional"><?= esc(menu_old_translation($languageCode, 'description', $savedTranslation['description'] ?? '')) ?></textarea>
                     </div>
                 </div>
             <?php endforeach; ?>
-            <p class="my-3"><a href="<?= site_url('admin/settings') ?>#languages">⚙️ <?= esc(admin_ui('language_settings')) ?></a></p>
+            <p class="my-3"><a href="<?= site_url('admin/settings') ?>#languages">⚙️ <?= admin_ui('language_settings') ?></a></p>
             <hr>
 
             <div class="row">
                 <div class="md:col-3 mb-3">
                     <label class="form-label">
-                        <?= esc(admin_ui('price_label')) ?><?= $priceCurrency !== '' ? ' (' . esc($priceCurrency) . ')' : '' ?>
+                        <?= admin_ui('price_label') ?><?= $priceCurrency !== '' ? ' (' . esc($priceCurrency) . ')' : '' ?>
                     </label>
                     <input type="number" step="0.01" min="0.01" name="price" class="form-control" value="<?= esc((string) menu_old('price', $item['price'] ?? '')) ?>" required> 
                 </div>
                 <div class="md:col-4 mb-3">
-                    <p class="form-label"><?= esc(admin_ui('category_label')) ?></p>
+                    <p class="form-label"><?= admin_ui('category_label') ?></p>
                     <select name="category_id" class="form-select">
-                        <option value=""><?= esc(admin_ui('uncategorized')) ?></option>
+                        <option value=""><?= admin_ui('uncategorized') ?></option>
                         <?php $selectedCategory = (string) menu_old('category_id', $item['category_id'] ?? ''); ?>
                         <?php foreach ($categories as $category): ?>
                             <option value="<?= esc($category['id']) ?>" <?= $selectedCategory === (string) $category['id'] ? 'selected' : '' ?>>
@@ -64,20 +64,20 @@
                     </select>
                 </div>
                 <div class="col-2 mb-4">
-                    <label class="form-label"><?= esc(admin_ui('sort_order')) ?></label>
+                    <label class="form-label"><?= admin_ui('sort_order') ?></label>
                     <input type="number" name="sort_order" class="form-control" value="<?= esc((string) menu_old('sort_order', $item['sort_order'] ?? 100)) ?>" required>
                 </div>
             </div>
             
 
-            <label class="form-label"><?= esc(admin_ui('image_label')) ?> <span class="text-sm text-secondary">JPG, PNG, WEBP</span> </label>
+            <label class="form-label"><?= admin_ui('image_label') ?> <span class="text-sm text-secondary">JPG, PNG, WEBP</span> </label>
             <div id="menuItemImageField" class="d-flex gap-2">
                 <div id="menuItemImageDropzone">
                     <div class="border-strong rounded min-w-60 max-w-80 h-30 overflow-hidden hover:border-color-primary p-4 relative">
                         <input type="file" class="absolute top-4 bottom-0 left-4 right-0" id="menuItemImageFile" name="image_file" class="picker-area" accept=".jpg,.jpeg,.png,.webp">
                         <p class="pt-8 text-muted">
-                            <?= esc(admin_ui('image_drop_prompt')) ?>
-                            <span class="text-primary"><?= esc(admin_ui('image_browse_action')) ?></span>
+                            <?= admin_ui('image_drop_prompt') ?>
+                            <span class="text-primary"><?= admin_ui('image_browse_action') ?></span>
                         </p>
                     </div>
                 </div>
@@ -95,11 +95,11 @@
                     
             <div class="form-check">
                 <input class="form-check-input" type="checkbox" name="is_available" id="isAvailable" value="1" <?= (int) menu_old('is_available', $item['is_available'] ?? 1) === 1 ? 'checked' : '' ?>>
-                <label class="form-check-label" for="isAvailable"><?= esc(admin_ui('available')) ?></label>
+                <label class="form-check-label" for="isAvailable"><?= admin_ui('available') ?></label>
             </div>
 
             <div class="d-flex mt-6">
-                <button type="submit" class="btn btn-primary"><?= esc(admin_ui('save_menu_item')) ?></button>
+                <button type="submit" class="btn btn-primary"><?= admin_ui('save_menu_item') ?></button>
                 <a href="/admin" class="ml-4 btn btn-default"> Cancel </a>
             </div>
         </form>

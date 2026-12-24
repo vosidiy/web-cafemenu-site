@@ -2,9 +2,9 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <?php foreach ($urls as $url): ?>
     <url>
-        <loc><?= esc($url['loc']) ?></loc>
-        <changefreq><?= esc($url['changefreq']) ?></changefreq>
-        <priority><?= esc($url['priority']) ?></priority>
+        <loc><?= $url['loc'] ?></loc>
+        <changefreq><?= $url['changefreq'] ?></changefreq>
+        <priority><?= $url['priority'] ?></priority>
     </url>
 <?php endforeach; ?>
 </urlset>

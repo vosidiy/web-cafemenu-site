@@ -1,6 +1,8 @@
 <?php
 
 use App\Services\AdminUiTextCatalogService;
+use App\Services\MenuImportService;
+use App\Services\MenuExportService;
 use App\Controllers\CategoryController;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -47,6 +49,483 @@ final class CafeMenuFlowTest extends CIUnitTestCase
 
         $result->assertRedirect();
         $result->assertRedirectTo('login');
+    }
+
+    public function testJsonImportPreviewsAndConfirmsOnlyOnce(): void
+    {
+        $db = Database::connect('tests');
+        $session = $this->seedImportCafe();
+        $name = 'Olivier <Special> & "Fresh"';
+        $description = '<b>Fresh & delicious</b>';
+        $json = json_encode([
+            [
+                'category_name' => 'salads',
+                'price' => 32000,
+                'sort_order' => 0,
+                'image_path' => 'uploads/importcafe/future-image.png',
+                'is_available' => false,
+                'available' => false,
+                'id' => 999,
+                'cafe_id' => 999,
+                'unsupported' => ['ignored' => true],
+                'translations' => [
+                    'ru' => ['name' => 'Оливье'],
+                    'en' => ['name' => $name, 'description' => $description],
+                    'uz' => ['name' => 'Olivye salati'],
+                ],
+            ],
+            [
+                'category_name' => 'Unknown category',
+                'price' => null,
+                'image_path' => 'uploads/anothercafe/image.png',
+                'translations' => ['en' => ['name' => 'Soup', 'description' => 'Hot soup']],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $this->withSession($session)->post('admin/settings/import-json', [
+            'json_text' => $json,
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json/preview');
+
+        $preview = $this->withSession()->get('admin/settings/import-json/preview');
+        $preview->assertStatus(200);
+        $preview->assertSee('Confirm Import');
+        $preview->assertSee('Missing or invalid price replaced with 1.');
+        $preview->assertSee('Edit JSON');
+        $html = (string) $preview->response()->getBody();
+        $this->assertStringNotContainsString('name="json_text"', $html);
+        $this->assertStringContainsString(esc($name), $html);
+        $this->assertStringContainsString(esc($description), $html);
+        $this->assertStringNotContainsString($description, $html);
+        $this->assertStringNotContainsString('text-green', $html);
+        $this->assertStringNotContainsString('<th>Status</th>', $html);
+        $this->assertStringContainsString('class="">32000.00</td>', $html);
+        $this->assertSame(2, substr_count($html, '>Edit JSON</a>'));
+        $this->assertStringContainsString('class="text-red">1.00</td>', $html);
+        $this->assertStringContainsString('class="text-red">RU · Soup</strong>', $html);
+        $this->assertSame(0, $db->table('menu_items')->countAllResults());
+        $row = $_SESSION['menu_import_preview']['preview']['rows'][0];
+        foreach (['id', 'is_available', 'available', 'cafe_id', 'unsupported'] as $key) {
+            $this->assertArrayNotHasKey($key, $row['payload']);
+        }
+        $this->assertArrayNotHasKey('is_available', $row['field_status']);
+        $token = $_SESSION['menu_import_preview']['token'];
+        $this->withSession()->get('admin/settings/import-json/preview')->assertStatus(200);
+        $this->assertSame($token, $_SESSION['menu_import_preview']['token']);
+
+        $confirmed = $this->withSession()->post('admin/settings/import-json/confirm', [
+            'import_token' => $token,
+            csrf_token() => csrf_hash(),
+        ]);
+        $confirmed->assertRedirectTo('admin');
+        $confirmed->assertSessionHas('success', 'Import complete. Created 2, updated 0, unchanged 0.');
+
+        $items = $db->table('menu_items')->orderBy('id')->get()->getResultArray();
+        $this->assertCount(2, $items);
+        $this->assertSame([1, 1], array_map('intval', array_column($items, 'is_available')));
+        $this->assertSame([1, 1], array_map('intval', array_column($items, 'cafe_id')));
+        $this->assertSame(11, (int) $items[0]['category_id']);
+        $this->assertSame(0, (int) $items[0]['sort_order']);
+        $this->assertSame('uploads/importcafe/future-image.png', $items[0]['image_path']);
+        $this->assertNull($items[1]['category_id']);
+        $this->assertNull($items[1]['image_path']);
+        $this->assertSame(1.0, (float) $items[1]['price']);
+        $this->assertSame(100, (int) $items[1]['sort_order']);
+
+        $translations = $db->table('menu_item_translations')
+            ->where('menu_item_id', $items[1]['id'])
+            ->orderBy('language_code')
+            ->get()->getResultArray();
+        $this->assertSame(['en', 'ru'], array_column($translations, 'language_code'));
+        $this->assertSame(['Soup', 'Soup'], array_column($translations, 'name'));
+        $this->assertSame(['Hot soup', 'Hot soup'], array_column($translations, 'description'));
+        $this->assertSame(4, $db->table('menu_item_translations')->countAllResults());
+        $this->assertNotSame('2000-01-01 00:00:00', $db->table('cafes')->where('id', 1)->get()->getRowArray()['menu_updated_at']);
+
+        $edit = $this->withSession()->get('admin/menu-items/' . $items[0]['id'] . '/edit');
+        $edit->assertStatus(200);
+        $this->assertStringContainsString('value="' . esc($name) . '"', (string) $edit->response()->getBody());
+
+        $this->withSession()->post('admin/settings/import-json/confirm', [
+            'import_token' => $token,
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json');
+        $this->assertSame(2, $db->table('menu_items')->countAllResults());
+    }
+
+    public function testJsonImportPreviewCanReturnToEditAndShowInvalidJson(): void
+    {
+        $db = Database::connect('tests');
+        $session = $this->seedImportCafe();
+        $json = '[{"price":32000,"translations":{"ru":{"name":"Оливье"}}}]';
+        $entry = $this->withSession($session)->get('admin/settings/import-json');
+        $entry->assertStatus(200);
+        $entry->assertSee('Single-language JSON example');
+        $this->assertStringNotContainsString('is_available', (string) $entry->response()->getBody());
+        $this->assertStringNotContainsString('id="confirmImport"', (string) $entry->response()->getBody());
+
+        $this->withSession()->post('admin/settings/import-json', [
+            'json_text' => $json,
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json/preview');
+        $token = $_SESSION['menu_import_preview']['token'];
+
+        $preview = $this->withSession()->get('admin/settings/import-json/preview');
+        $preview->assertSee('Missing translation');
+        $entry = $this->withSession()->get('admin/settings/import-json');
+        $this->assertStringContainsString(esc($json), (string) $entry->response()->getBody());
+        $this->assertArrayNotHasKey('menu_import_preview', $_SESSION);
+
+        $this->withSession()->post('admin/settings/import-json/confirm', [
+            'import_token' => $token,
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json');
+        $this->assertSame(0, $db->table('menu_items')->countAllResults());
+
+        $this->withSession()->post('admin/settings/import-json', [
+            'json_text' => '[invalid',
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json');
+        $this->assertArrayNotHasKey('menu_import_preview', $_SESSION);
+        $entry = $this->withSession()->get('admin/settings/import-json');
+        $entry->assertSee('Invalid JSON.');
+        $this->assertStringContainsString('name="json_text"', (string) $entry->response()->getBody());
+        $this->assertStringContainsString('[invalid', (string) $entry->response()->getBody());
+        $this->assertStringNotContainsString('id="confirmImport"', (string) $entry->response()->getBody());
+
+        $invalidItem = '[{"translations":{}}]';
+        $this->withSession()->post('admin/settings/import-json', [
+            'json_text' => $invalidItem,
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json');
+        $entry = $this->withSession()->get('admin/settings/import-json');
+        $entry->assertSee('At least one translation must contain a name');
+        $this->assertStringContainsString(esc($invalidItem), (string) $entry->response()->getBody());
+
+        $this->withSession()->post('admin/settings/import-json', [
+            'json_text' => $json,
+            csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json/preview');
+        $this->withSession()->get('admin/settings/import-json/preview')->assertSee('Confirm Import');
+        $this->assertSame(0, $db->table('menu_items')->countAllResults());
+
+        unset($_SESSION['menu_import_preview']['preview']['version']);
+        $this->withSession()->get('admin/settings/import-json/preview')->assertRedirectTo('admin/settings/import-json');
+        $stale = $this->withSession()->get('admin/settings/import-json');
+        $stale->assertSee('The preview is no longer valid.');
+        $this->assertStringContainsString(esc($json), (string) $stale->response()->getBody());
+    }
+
+    public function testJsonImportRejectsInvalidInputAndForeignCategoryAssignment(): void
+    {
+        $db = Database::connect('tests');
+        $session = $this->seedImportCafe();
+        $db->table('cafes')->insert([
+            'id' => 2,
+            'username' => 'anothercafe',
+            'phone' => '12345',
+            'person_name' => 'Manager',
+            'password_hash' => password_hash('password', PASSWORD_DEFAULT),
+        ]);
+        $db->table('categories')->insert(['id' => 22, 'cafe_id' => 2]);
+        $db->table('category_translations')->insert([
+            'category_id' => 22, 'language_code' => 'en', 'name' => 'Private category',
+        ]);
+        $service = new MenuImportService();
+        $cafe = ['id' => $session['cafe_id'], 'username' => $session['username']];
+
+        $this->assertNotEmpty($service->preview($cafe, '[invalid')['errors']);
+        $this->assertNotEmpty($service->preview($cafe, '[{"translations":{}}]')['errors']);
+        $preview = $service->preview($cafe, '[{"category_name":"Private category","translations":{"ru":{"name":"Мастава"}}}]');
+        $this->assertSame([], $preview['errors']);
+        $this->assertNull($preview['rows'][0]['payload']['category_id']);
+
+        try {
+            $service->confirm($cafe, $preview, [0 => '22']);
+            $this->fail('Import accepted a category owned by another cafe.');
+        } catch (DomainException) {
+            $this->assertSame(0, $db->table('menu_items')->countAllResults());
+        }
+    }
+
+    public function testJsonImportBatchRollsBackWhenAnItemFails(): void
+    {
+        $db = Database::connect('tests');
+        $this->seedImportCafe();
+        helper('menu');
+        $db->table('menu_items')->insert(['id' => 101, 'cafe_id' => 1, 'price' => '3.00']);
+        $service = new MenuImportService();
+        $cafe = ['id' => 1, 'username' => 'importcafe'];
+        $preview = $service->preview(
+            $cafe,
+            '[{"id":101,"price":9},{"translations":{"ru":{"name":"Blocked item"}}}]',
+        );
+        $this->assertSame([], $preview['errors']);
+        $db->query("CREATE TRIGGER block_import_translation BEFORE INSERT ON menu_item_translations
+            BEGIN SELECT RAISE(ABORT, 'Import write failure'); END");
+
+        try {
+            $service->confirm($cafe, $preview, []);
+            $this->fail('Import committed after a translation insert failed.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('could not be saved', $exception->getMessage());
+        } finally {
+            $db->resetTransStatus();
+            $db->query('DROP TRIGGER block_import_translation');
+        }
+
+        $this->assertSame(1, $db->table('menu_items')->countAllResults());
+        $this->assertSame(3.0, (float) $db->table('menu_items')->where('id', 101)->get()->getRowArray()['price']);
+        $this->assertSame(0, $db->table('menu_item_translations')->countAllResults());
+        $this->assertSame('2000-01-01 00:00:00', $db->table('cafes')->where('id', 1)->get()->getRowArray()['menu_updated_at']);
+    }
+
+    public function testJsonExportAndMixedImportRoundTrip(): void
+    {
+        $db = Database::connect('tests');
+        $session = $this->seedImportCafe();
+        $db->table('menu_items')->insertBatch([
+            [
+                'id' => 101, 'cafe_id' => 1, 'category_id' => 11, 'price' => '32000.00',
+                'image_path' => 'uploads/importcafe/salad.png', 'sort_order' => 4, 'is_available' => 0,
+            ],
+            [
+                'id' => 102, 'cafe_id' => 1, 'category_id' => null, 'price' => '38000.00',
+                'image_path' => null, 'sort_order' => 5, 'is_available' => 1,
+            ],
+        ]);
+        $db->table('menu_item_translations')->insertBatch([
+            ['id' => 201, 'menu_item_id' => 101, 'language_code' => 'ru', 'name' => 'Оливе', 'description' => 'Салат с говядиной'],
+            ['id' => 202, 'menu_item_id' => 101, 'language_code' => 'uz', 'name' => 'Olivye', 'description' => 'Salat'],
+            ['id' => 203, 'menu_item_id' => 102, 'language_code' => 'ru', 'name' => 'Мастава', 'description' => null],
+        ]);
+        $db->table('cafes')->insert([
+            'id' => 2, 'username' => 'anothercafe', 'phone' => '12345',
+            'person_name' => 'Manager', 'password_hash' => password_hash('password', PASSWORD_DEFAULT),
+        ]);
+        $db->table('menu_items')->insert(['id' => 103, 'cafe_id' => 2, 'price' => '6.00']);
+
+        $foreignItem = $db->table('menu_items')->where('id', 103)->get()->getRowArray();
+        $originalItem = $db->table('menu_items')->where('id', 101)->get()->getRowArray();
+        $export = $this->withSession($session)->get('admin/settings/export-json');
+        $export->assertStatus(200);
+        $export->assertSee('Copy JSON');
+        $export->assertSee('Download JSON');
+        $body = (string) $export->response()->getBody();
+        $this->assertSame(1, preg_match('/<textarea[^>]*id="exportJsonText"[^>]*>(.*?)<\/textarea>/s', $body, $match));
+        $items = json_decode(html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame([101, 102], array_column($items, 'id'));
+        $this->assertSame('Салаты', $items[0]['category_name']);
+        $this->assertNull($items[1]['category_name']);
+        $this->assertArrayNotHasKey('category_id', $items[0]);
+        $this->assertArrayNotHasKey('is_available', $items[0]);
+        $this->assertSame(['name' => '', 'description' => ''], $items[0]['translations']['en']);
+        $this->assertArrayNotHasKey('uz', $items[0]['translations']);
+        $this->assertSame('uploads/importcafe/salad.png', $items[0]['image_path']);
+
+        $entry = $this->withSession()->get('admin/settings/import-json');
+        $this->assertStringNotContainsString('name="import_mode"', (string) $entry->response()->getBody());
+
+        $items = [
+            [
+                'id' => '101',
+                'translations' => [
+                    'ru' => ['name' => 'Оливье', 'description' => ''],
+                    'en' => ['name' => 'Olivier <Salad>', 'description' => 'Classic salad'],
+                    'uz' => ['name' => 'Ignored translation'],
+                ],
+                'is_available' => true,
+            ],
+            [
+                'id' => 102, 'category_name' => ' Salads ', 'price' => 42000, 'sort_order' => -5,
+                'image_path' => 'uploads/importcafe/soup.png',
+            ],
+            ['id' => 103, 'translations' => ['ru' => ['name' => 'Foreign source ID']]],
+            ['id' => 999, 'translations' => ['ru' => ['name' => 'Unknown source ID']]],
+            ['translations' => ['ru' => ['name' => 'No source ID']]],
+        ];
+        $json = json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+
+        $this->withSession()->post('admin/settings/import-json', [
+            'json_text' => $json, csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json/preview');
+        $preview = $this->withSession()->get('admin/settings/import-json/preview');
+        $preview->assertSee('Confirm Import');
+        $preview->assertSee('Update');
+        $preview->assertSee('Add new');
+        $preview->assertSee('Language uz is disabled.');
+        $this->assertStringContainsString(esc('Olivier <Salad>'), (string) $preview->response()->getBody());
+        $this->assertSame('Оливе', $db->table('menu_item_translations')->where('id', 201)->get()->getRowArray()['name']);
+        $this->assertSame(3, $db->table('menu_items')->countAllResults());
+
+        $edit = $this->withSession()->get('admin/settings/import-json');
+        $this->assertStringContainsString(esc($json), (string) $edit->response()->getBody());
+
+        $this->withSession()->post('admin/settings/import-json', [
+            'json_text' => $json, csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json/preview');
+        $confirmed = $this->withSession()->post('admin/settings/import-json/confirm', [
+            'import_token' => $_SESSION['menu_import_preview']['token'], csrf_token() => csrf_hash(),
+        ]);
+        $confirmed->assertRedirectTo('admin');
+        $confirmed->assertSessionHas('success', 'Import complete. Created 3, updated 2, unchanged 0.');
+
+        $this->assertSame(6, $db->table('menu_items')->countAllResults());
+        $this->assertSame($originalItem, $db->table('menu_items')->where('id', 101)->get()->getRowArray());
+        $this->assertSame($foreignItem, $db->table('menu_items')->where('id', 103)->get()->getRowArray());
+        $this->assertSame(0, $db->table('menu_items')->where('id', 999)->countAllResults());
+        $newItems = $db->table('menu_items')->where('cafe_id', 1)->where('id >', 103)->get()->getResultArray();
+        $this->assertCount(3, $newItems);
+        $this->assertSame([1, 1, 1], array_map('intval', array_column($newItems, 'is_available')));
+
+        $updated = $db->table('menu_items')->where('id', 102)->get()->getRowArray();
+        $this->assertSame(11, (int) $updated['category_id']);
+        $this->assertSame(42000.0, (float) $updated['price']);
+        $this->assertSame(-5, (int) $updated['sort_order']);
+        $this->assertSame('uploads/importcafe/soup.png', $updated['image_path']);
+        $ru = $db->table('menu_item_translations')->where('id', 201)->get()->getRowArray();
+        $this->assertSame('Оливье', $ru['name']);
+        $this->assertNull($ru['description']);
+        $en = $db->table('menu_item_translations')->where('menu_item_id', 101)->where('language_code', 'en')->get()->getRowArray();
+        $this->assertSame('Olivier <Salad>', $en['name']);
+        $this->assertSame('Olivye', $db->table('menu_item_translations')->where('id', 202)->get()->getRowArray()['name']);
+        $this->assertSame('Мастава', $db->table('menu_item_translations')->where('id', 203)->get()->getRowArray()['name']);
+        $this->assertNotSame('2000-01-01 00:00:00', $db->table('cafes')->where('id', 1)->get()->getRowArray()['menu_updated_at']);
+
+        $service = new MenuImportService();
+        $cafe = ['id' => 1, 'username' => 'importcafe'];
+        $clear = $service->preview($cafe, '[{"id":102,"category_name":null,"image_path":null,"translations":{"ru":{"description":"Only edit the description"}}}]');
+        $this->assertSame(['created' => 0, 'updated' => 1, 'unchanged' => 0], $service->confirm($cafe, $clear, []));
+        $cleared = $db->table('menu_items')->where('id', 102)->get()->getRowArray();
+        $this->assertNull($cleared['category_id']);
+        $this->assertNull($cleared['image_path']);
+        $mastava = $db->table('menu_item_translations')->where('id', 203)->get()->getRowArray();
+        $this->assertSame('Мастава', $mastava['name']);
+        $this->assertSame('Only edit the description', $mastava['description']);
+
+        $db->table('cafes')->where('id', 1)->update(['menu_updated_at' => '2000-01-01 00:00:00']);
+        $db->table('categories')->insert(['id' => 12, 'cafe_id' => 1]);
+        $db->table('category_translations')->insert([
+            'category_id' => 12, 'language_code' => 'ru', 'name' => 'Салаты',
+        ]);
+        $roundTrip = (new MenuExportService())->build(1)['items'];
+        $same = $service->preview($cafe, json_encode($roundTrip, JSON_THROW_ON_ERROR));
+        $this->assertSame([], $same['errors']);
+        $this->assertSame(['created' => 0, 'updated' => 0, 'unchanged' => 5], $service->confirm($cafe, $same, []));
+        $this->assertSame(11, (int) $db->table('menu_items')->where('id', 101)->get()->getRowArray()['category_id']);
+        $this->assertSame('2000-01-01 00:00:00', $db->table('cafes')->where('id', 1)->get()->getRowArray()['menu_updated_at']);
+    }
+
+    public function testJsonExportRequiresDefaultNameForAssignedCategories(): void
+    {
+        $db = Database::connect('tests');
+        $session = $this->seedImportCafe();
+        $db->table('categories')->insertBatch([
+            ['id' => 12, 'cafe_id' => 1],
+            ['id' => 13, 'cafe_id' => 1],
+        ]);
+        $db->table('category_translations')->insert([
+            'category_id' => 12, 'language_code' => 'en', 'name' => 'Soups <Special>',
+        ]);
+        $db->table('menu_items')->insert(['cafe_id' => 1, 'category_id' => 12, 'price' => '6.00', 'is_available' => 0]);
+        $blocked = $this->withSession($session)->get('admin/settings/export-json');
+        $blocked->assertStatus(200);
+        $blocked->assertSee('Add a category name in the default menu language (RU)');
+        $body = (string) $blocked->response()->getBody();
+        $this->assertStringContainsString('/admin/categories/12/edit', $body);
+        $this->assertStringContainsString(esc('Soups <Special>'), $body);
+        $this->assertStringNotContainsString('id="exportJsonText"', $body);
+        $this->assertStringNotContainsString('/admin/categories/13/edit', $body);
+
+        $db->table('category_translations')->insert([
+            'category_id' => 12, 'language_code' => 'ru', 'name' => 'Супы',
+        ]);
+        $this->withSession()->get('admin/settings/export-json')->assertSee('Download JSON');
+    }
+
+    public function testJsonImportUpdateRejectsIdsAndRollsBackOnStaleTranslation(): void
+    {
+        $db = Database::connect('tests');
+        $session = $this->seedImportCafe();
+        $db->table('menu_items')->insertBatch([
+            ['id' => 101, 'cafe_id' => 1, 'price' => '3.00'],
+            ['id' => 102, 'cafe_id' => 1, 'price' => '4.00'],
+        ]);
+        $db->table('menu_item_translations')->insertBatch([
+            ['id' => 201, 'menu_item_id' => 101, 'language_code' => 'ru', 'name' => 'Первая'],
+            ['id' => 202, 'menu_item_id' => 102, 'language_code' => 'ru', 'name' => 'Вторая'],
+        ]);
+        $db->table('cafes')->insert([
+            'id' => 2, 'username' => 'anothercafe', 'phone' => '12345',
+            'person_name' => 'Manager', 'password_hash' => password_hash('password', PASSWORD_DEFAULT),
+        ]);
+        $db->table('menu_items')->insert(['id' => 103, 'cafe_id' => 2, 'price' => '6.00']);
+
+        $service = new MenuImportService();
+        $cafe = ['id' => 1, 'username' => 'importcafe'];
+        foreach ([
+            '[{"id":false,"translations":{"ru":{"name":"Changed"}}}]',
+            '[{"id":-1,"translations":{"ru":{"name":"Changed"}}}]',
+            '[{"id":101,"translations":{}},{"id":101,"translations":{}}]',
+            '[{"id":101,"translations":{"en":{"description":"Missing name"}}}]',
+        ] as $invalid) {
+            $this->assertNotEmpty($service->preview($cafe, $invalid)['errors']);
+        }
+
+        $invalid = '[{"id":"invalid","translations":{"ru":{"name":"Changed"}}}]';
+        $this->withSession($session)->post('admin/settings/import-json', [
+            'json_text' => $invalid, csrf_token() => csrf_hash(),
+        ])->assertRedirectTo('admin/settings/import-json');
+        $entry = $this->withSession()->get('admin/settings/import-json');
+        $entry->assertSee('An item ID must be a positive whole number.');
+        $this->assertStringContainsString(esc($invalid), (string) $entry->response()->getBody());
+
+        $preview = $service->preview(
+            $cafe,
+            '[{"id":101,"translations":{"ru":{"name":"First correction"}}},{"id":102,"translations":{"ru":{"name":"Second correction"}}}]',
+        );
+        $this->assertSame([], $preview['errors']);
+
+        $db->table('menu_item_translations')->where('id', 202)->update(['name' => 'Manual edit']);
+        try {
+            $service->confirm($cafe, $preview, []);
+            $this->fail('Import overwrote a translation edited after preview.');
+        } catch (DomainException) {
+            $this->assertSame('Первая', $db->table('menu_item_translations')->where('id', 201)->get()->getRowArray()['name']);
+            $this->assertSame('Manual edit', $db->table('menu_item_translations')->where('id', 202)->get()->getRowArray()['name']);
+            $this->assertSame('2000-01-01 00:00:00', $db->table('cafes')->where('id', 1)->get()->getRowArray()['menu_updated_at']);
+        }
+
+        $newItem = $service->preview($cafe, '[{"id":104,"translations":{"ru":{"name":"New item"}}}]');
+        $db->table('menu_items')->insert(['id' => 104, 'cafe_id' => 1, 'price' => '7.00']);
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('preview is no longer valid');
+        $service->confirm($cafe, $newItem, []);
+    }
+
+    private function seedImportCafe(): array
+    {
+        $db = Database::connect('tests');
+        $db->table('cafes')->insert([
+            'id' => 1,
+            'username' => 'importcafe',
+            'phone' => '12345',
+            'person_name' => 'Manager',
+            'password_hash' => password_hash('password', PASSWORD_DEFAULT),
+            'menu_updated_at' => '2000-01-01 00:00:00',
+        ]);
+        $db->table('cafe_languages')->insertBatch([
+            ['cafe_id' => 1, 'language_code' => 'ru', 'sort_order' => 1],
+            ['cafe_id' => 1, 'language_code' => 'en', 'sort_order' => 2],
+        ]);
+        $db->table('categories')->insert(['id' => 11, 'cafe_id' => 1]);
+        $db->table('category_translations')->insertBatch([
+            ['category_id' => 11, 'language_code' => 'ru', 'name' => 'Салаты'],
+            ['category_id' => 11, 'language_code' => 'en', 'name' => 'Salads'],
+        ]);
+
+        return ['cafe_id' => 1, 'username' => 'importcafe', 'admin_language' => 'en'];
     }
 
     public function testNewCategoryAndMenuItemFormsDefaultSortOrderTo100(): void

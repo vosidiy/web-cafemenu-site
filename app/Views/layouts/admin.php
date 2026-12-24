@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= esc(admin_ui($title ?? 'admin_panel_title')) ?></title>
+    <title><?= admin_ui($title ?? 'admin_panel_title') ?></title>
     <link href="<?= base_url('final.min.css') ?>" rel="stylesheet">
 
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -19,7 +19,7 @@
             <!-- brand -->
             <a href="<?= site_url('admin') ?>" class="hover:opacity-80 d-flex text-decoration-none align-items-center m-0">
                 <div style="font-size:18px;" class="text-orange-800 font-semibold ml-1">
-                    📙 <?= esc(admin_ui('admin_brand')) ?>
+                    📙 <?= admin_ui('admin_brand') ?>
                 </div>
             </a>
             <!-- brand .//end -->
@@ -36,12 +36,12 @@
         <?php if (session('cafe_id')): ?>
         <nav id="menu_header" class="d-none md:d-block">
             <ul class="nav nav-col md:flex-row mt-4 md:mt-0">
-                <li><a class="nav-link" href="<?= site_url('admin') ?>"><?= esc(admin_ui('nav_home')) ?></a></li>
-                <li><a class="nav-link" href="<?= site_url('admin/categories') ?>"><?= esc(admin_ui('nav_categories')) ?></a></li>
-                <li><a class="nav-link" href="<?= site_url('admin/menu-items') ?>"><?= esc(admin_ui('nav_menu_items')) ?></a></li>
-                <li><a class="nav-link" href="<?= site_url('admin/settings') ?>"><?= esc(admin_ui('nav_settings')) ?></a></li>
+                <li><a class="nav-link" href="<?= site_url('admin') ?>"><?= admin_ui('nav_home') ?></a></li>
+                <li><a class="nav-link" href="<?= site_url('admin/categories') ?>"><?= admin_ui('nav_categories') ?></a></li>
+                <li><a class="nav-link" href="<?= site_url('admin/menu-items') ?>"><?= admin_ui('nav_menu_items') ?></a></li>
+                <li><a class="nav-link" href="<?= site_url('admin/settings') ?>"><?= admin_ui('nav_settings') ?></a></li>
                 <?php if (session('username')): ?>
-                <li><a class="nav-link" href="<?= site_url(session('username')) ?>" target="_blank"><?= esc(admin_ui('open_menu')) ?> ↗</a></li>
+                <li><a class="nav-link" href="<?= site_url(session('username')) ?>" target="_blank"><?= admin_ui('open_menu') ?> ↗</a></li>
                 <?php endif; ?>
             </ul>
         </nav>
@@ -50,7 +50,7 @@
         <div class="d-none md:d-flex align-items-center md:gap-2">
             <?= view('admin/partials/language_switcher') ?>
  
-            <a href="<?= site_url('logout') ?>" class="btn btn-default"><?= esc(admin_ui('logout')) ?></a>
+            <a href="<?= site_url('logout') ?>" class="btn btn-default"><?= admin_ui('logout') ?></a>
         </div>
 
     </div>  <!-- container .// -->
@@ -70,7 +70,7 @@
 <?php if ($errors !== []): ?>
     <div class="alert mt-2 mb-0 alert-danger">
         <div>
-            <h6 class="mb-1"><?= esc(admin_ui('fix_errors_heading')) ?></h6>
+            <h6 class="mb-1"><?= admin_ui('fix_errors_heading') ?></h6>
             <?php foreach ($errors as $error): ?>
             <p class="mb-1">  ⚠️   <?= esc($error) ?></p>
             <?php endforeach; ?>
@@ -81,9 +81,9 @@
 <?php if (($showAdminActivationBanner ?? false) === true && $currentCafe !== null): ?>
     <div class="alert mt-3 alert-warning">
         <p class="text-lg font-medium">
-            <?= esc(($currentCafe['status'] ?? '') === 'demo'
+            <?= ($currentCafe['status'] ?? '') === 'demo'
                 ? 'Cafe is in demo mode. 7 Days free trial.'
-                : 'Cafe is deactivated. Activate it to restore access.') ?>
+                : 'Cafe is deactivated. Activate it to restore access.' ?>
         </p>
         <div class="d-flex gap-2 md:ml-auto">
             <a target="_blank" href="<?= esc($adminContactUrl ?? '#') ?>" class="btn btn-sm btn-neutral">💬 Support</a>

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MenuItemModel;
 use Config\Database;
+use Throwable;
 
 class MenuItemService
 {
@@ -13,6 +14,7 @@ class MenuItemService
         private readonly MenuItemModel $items = new MenuItemModel(),
         private readonly CafeLanguageService $cafeLanguages = new CafeLanguageService(),
         private readonly MenuItemTranslationService $translations = new MenuItemTranslationService(),
+        private readonly CafeService $cafeService = new CafeService(),
     ) {
     }
 
@@ -23,32 +25,60 @@ class MenuItemService
 
     public function create(int $cafeId, array $payload): bool
     {
-        $db = Database::connect();
-        $db->transBegin();
+        return $this->insertItems($cafeId, [$payload], null);
+    }
 
-        $baseData = $this->extractBaseData($cafeId, $payload);
+    public function createBatch(int $cafeId, array $payloads, array $expectedLanguages): bool
+    {
+        return $this->insertItems($cafeId, $payloads, $expectedLanguages);
+    }
 
-        if ($this->items->insert($baseData) === false) {
-            $db->transRollback();
-            $this->errors = $this->items->errors();
-
-            return false;
-        }
-
-        $itemId = (int) $this->items->getInsertID();
-        $languages = $this->cafeLanguages->getByCafe($cafeId);
-
-        if (! $this->translations->syncForMenuItem($itemId, $languages, $payload['translations'] ?? [])) {
-            $db->transRollback();
-            $this->errors = $this->translations->getErrors();
-
-            return false;
-        }
-
-        $db->transCommit();
+    private function insertItems(int $cafeId, array $payloads, ?array $expectedLanguages): bool
+    {
         $this->errors = [];
+        $db = Database::connect();
+        if (! $db->transBegin()) {
+            $this->errors = ['database' => 'Unable to start the menu item transaction.'];
+            return false;
+        }
 
-        return true;
+        try {
+            $languages = $this->cafeLanguages->getByCafe($cafeId);
+            if ($expectedLanguages !== null && array_column($languages, 'language_code') !== $expectedLanguages) {
+                $this->errors = ['languages' => 'Cafe languages changed. Preview the import again.'];
+                $db->transRollback();
+                return false;
+            }
+
+            foreach ($payloads as $payload) {
+                if ($this->items->insert($this->extractBaseData($cafeId, $payload)) === false) {
+                    $this->errors = $this->items->errors();
+                    $db->transRollback();
+                    return false;
+                }
+
+                $itemId = (int) $this->items->getInsertID();
+                if (! $this->translations->syncForMenuItem($itemId, $languages, $payload['translations'] ?? [])) {
+                    $this->errors = $this->translations->getErrors();
+                    $db->transRollback();
+                    return false;
+                }
+            }
+
+            if ($expectedLanguages !== null) {
+                $this->cafeService->touchMenuUpdatedAt($cafeId);
+            }
+
+            if ($db->transStatus() && $db->transCommit()) {
+                return true;
+            }
+        } catch (Throwable $exception) {
+            log_message('error', 'Menu item transaction failed: {message}', ['message' => $exception->getMessage()]);
+        }
+
+        $db->transRollback();
+        $this->errors = ['database' => 'Unable to save menu items.'];
+        return false;
     }
 
     public function update(array $item, array $payload): bool

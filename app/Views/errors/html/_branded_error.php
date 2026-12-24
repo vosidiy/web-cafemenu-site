@@ -15,7 +15,7 @@ $message = $message ?? 'Please wait a moment. You will be redirected shortly.';
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <meta http-equiv="refresh" content="3;url=<?= esc($redirectUrl, 'attr') ?>">
-    <title><?= esc($pageTitle) ?></title>
+    <title><?= $pageTitle ?></title>
     <link href="<?= esc(base_url('final.min.css'), 'attr') ?>" rel="stylesheet">
 </head>
 <body class="bg-neutral-100 min-h-100vh">
@@ -32,11 +32,11 @@ $message = $message ?? 'Please wait a moment. You will be redirected shortly.';
     <div class="container">
         <section class="mx-auto bg-white p-5 lg:p-8 rounded-lg border" style="max-width: 720px;">
             <?php if ($statusCode !== ''): ?>
-                <p class="text-orange font-semibold text-uppercase mb-3"><?= esc($statusCode) ?></p>
+                <p class="text-orange font-semibold text-uppercase mb-3"><?= $statusCode ?></p>
             <?php endif; ?>
 
-            <h1 class="text-3xl lg:text-5xl mb-4"><?= esc($heading) ?></h1>
-            <p class="text-lg text-secondary mb-6"><?= esc($message) ?></p>
+            <h1 class="text-3xl lg:text-5xl mb-4"><?= $heading ?></h1>
+            <p class="text-lg text-secondary mb-6"><?= $message ?></p>
 
             <div class="d-flex flex-col sm:flex-row gap-2">
                 <a href="<?= esc($redirectUrl) ?>" class="btn btn-default">Back to Main website</a>

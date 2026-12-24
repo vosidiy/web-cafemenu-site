@@ -20,7 +20,7 @@
                     <thead>
                     <tr>
                         <?php foreach ($columns as $column): ?>
-                            <th><?= esc($column) ?></th>
+                            <th><?= $column ?></th>
                         <?php endforeach; ?>
                         <th>actions</th>
                     </tr>

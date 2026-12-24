@@ -47,8 +47,15 @@ Authenticated routes guarded by `adminauth`:
 - `POST /admin/settings`
 - `POST /admin/settings/extra-fee`
 - `POST /admin/settings/password`
+- `GET /admin/settings/import-json` -> import form
+- `POST /admin/settings/import-json` -> parse and validate submitted JSON
+- `GET /admin/settings/import-json/preview` -> review items and category assignments
+- `POST /admin/settings/import-json/confirm` -> save the reviewed import
+- `GET /admin/settings/export-json` -> export menu items for bulk translation and editing
 - Category CRUD under `/admin/categories`
 - Menu item CRUD under `/admin/menu-items`
+
+Both import POST routes also use the `csrf` filter.
 
 ### Superadmin surface
 
@@ -147,6 +154,60 @@ Ownership enforcement is implemented in code:
 - Menu items are resolved with `MenuItemModel::findByCafe()`.
 - Menu item category assignment is checked to ensure the chosen category belongs to the current cafe.
 
+### Menu item JSON import
+
+Cafe managers use **Settings → Import JSON** to add items from a third-party menu or POS system, or to edit existing items in bulk. A single JSON array can include both new and changed items. Categories are managed in **Categories**.
+
+1. Paste a JSON array into the textarea and click **Preview**. Blocking errors return to the input form with the original JSON and validation messages.
+2. The preview marks each row as **Add new**, **Update**, or **Unchanged**. It shows the proposed changes, highlights warnings and missing values in red, and lets the manager change category mappings. Rows whose category was omitted on an update keep their category.
+3. **Edit JSON** restores the original text and invalidates the previous confirmation. **Confirm Import** consumes a one-time token tied to the cafe and submits the category selections.
+4. Confirmation rechecks the item matches, reviewed values, cafe languages and category ownership. The transaction uses scoped lookups and batched updates and translation inserts. Changes update `menu_updated_at` once. A stale preview or failed write rolls back the batch and returns the original JSON to the input form. Success redirects to `/admin` with counts for created, updated and unchanged items.
+
+#### JSON format
+
+An optional positive integer `id` (or integer string) selects an existing item only when that ID belongs to the current cafe. An omitted, null or unmatched ID creates a new item with a database-assigned ID. A malformed ID or a repeated ID targeting the same existing item blocks the batch.
+
+```json
+[
+  {
+    "id": 292,
+    "translations": {
+      "ru": {"name": "Тархун 1 л"},
+      "en": {"name": "Tarragon (1 L)", "description": "House-made soda."}
+    }
+  },
+  {
+    "category_name": "Salads",
+    "price": 32000,
+    "image_path": "uploads/bestcafe/olivier.png",
+    "sort_order": 0,
+    "translations": {
+      "en": {"name": "Olivier Salad"}
+    }
+  }
+]
+```
+
+| Field | Import behavior |
+| --- | --- |
+| `translations` | An object keyed by language code. For a new item, at least one valid name is required. If the default language is missing, the first valid supplied translation is copied into it with a warning. Disabled languages are ignored with a warning. |
+| `translations[language].name` | A name is trimmed and must be 2 to 150 characters. For a matched item, a blank or null name leaves the existing name intact. A new translation needs a valid name. |
+| `translations[language].description` | Optional text, up to 65535 bytes. An explicit blank or null clears the description on a matched item. |
+| `price` | A positive numeric value rounded to two decimals, from `0.01` to `99999999.99`. Invalid prices and missing prices on new items become `1.00`. |
+| `category_name` | Matched by trimmed, case-insensitive name against existing categories in the cafe's languages. An ambiguous name keeps an existing item's category if it is one of the matches. Unresolved names and explicit null map to Others by default. |
+| `sort_order` | A signed 32-bit integer. Invalid values and missing values on new items default to `100`. |
+| `image_path` | A relative JPG, JPEG, PNG, WebP or SVG path under `uploads/{username}/`, up to 255 characters, with a single filename. Explicit null or an invalid path clears the image. A valid path awaiting manual upload is retained with a warning. |
+
+Existing items keep omitted item fields, languages and translation fields. Supplied supported fields update the item in place. Unsupported keys, including `is_available` and `available`, are ignored. Existing items keep their availability, and new items start available. The views escape pasted JSON, item content, dynamic warnings and attributes.
+
+### Menu item JSON export
+
+**Settings → Export as JSON** provides a read-only JSON array with copy and download buttons and a link to the import form. The array includes all items owned by the cafe, including unavailable items and items in inactive categories. Each item contains its `id`, `category_name`, numeric `price`, `image_path`, signed `sort_order` and `translations`. Each enabled language has a `name` and `description`, with empty strings for missing text.
+
+An uncategorized item exports `"category_name": null`. An assigned category uses its name in the cafe's default menu language. If any assigned category lacks that name, the export page links to the category edits and asks the manager to add the missing names before exporting.
+
+To translate items or correct spelling in bulk, keep each exported ID, edit the desired fields and paste the JSON back into **Import JSON**. A smaller patch with the ID and just the changed fields works as well.
+
 ### Public menu flow
 
 The public menu is split into shell and data:
@@ -176,7 +237,7 @@ Controllers are thin request handlers.
 - `AuthController` handles registration, login, logout, username normalization, and best-effort pairing-code generation.
 - `AdminLanguageController` persists the selected admin UI language and redirects back to the current page.
 - `AdminController` loads dashboard data and public URLs for the current cafe.
-- `CafeSettingsController` updates cafe profile fields, logo, extra fee settings, and password while preserving the stored cafe status.
+- `CafeSettingsController` updates cafe profile fields, logo, extra fee settings, and password while preserving the stored cafe status. It also handles JSON export and the import preview and confirmation workflow.
 - `CategoryController` manages category CRUD for the current cafe.
 - `MenuItemController` manages menu item CRUD and image uploads for the current cafe.
 - `MenuJsonController` returns the normalized public JSON payload.
@@ -228,6 +289,17 @@ Controllers are thin request handlers.
 
 - `CategoryService` / `MenuItemService`
   - Save base records and translation records transactionally.
+
+- `MenuImportService`
+  - Parses import JSON, matches item IDs and category names within the current cafe, and normalizes supported fields.
+  - Builds the mixed preview with item and translation changes, warnings and category mappings.
+
+- `MenuImportWriter`
+  - Reads cafe-scoped items and translations in batches and rechecks the reviewed data inside the confirmation transaction.
+  - Applies supplied fields and translation patches, generates IDs for new items, and updates menu freshness once per changed batch.
+
+- `MenuExportService`
+  - Builds the cafe-scoped JSON array and reports assigned categories that need a default-language name.
 
 - `FileUploadService`
   - Validates uploaded image MIME types.
@@ -513,6 +585,7 @@ This is called after successful changes to:
 - cafe settings
 - categories
 - menu items
+- JSON menu item imports (once per successful batch)
 - cafe language configuration
 - category translations
 - menu item translations
@@ -676,6 +749,8 @@ The session is the only authentication state currently used. Important keys:
 - `cafe_id`
 - `username`
 
+The JSON import workflow uses `menu_import_preview` to store the source JSON, versioned preview data, cafe ID, username and a random single-use confirmation token. A new preview replaces the pending preview. **Edit JSON** restores the source text and discards the preview. Confirmation consumes the token before saving, and `import_json_text` flashdata restores the source JSON after validation or save errors.
+
 ### Uploaded files
 
 Uploads are stored in:
@@ -723,6 +798,14 @@ That test currently verifies:
 - public HTML and JSON respect `active`, `demo`, and `inactive` cafe statuses
 - `/{username}/menu.json` returns only active categories and available items when the cafe has a public menu
 - public JSON includes expected metadata and image URL formatting
+- JSON imports use a separate preview step, preserve the input on validation errors or returning to edit, and redirect to the dashboard after confirmation
+- JSON import normalization applies price and category fallbacks, handles image paths and multilingual translations, ignores unsupported properties, and saves all items as available
+- pasted JSON and imported names and descriptions remain escaped in preview and edit views
+- import confirmation rejects category assignments owned by other cafes and repeated confirmation tokens
+- a failed batch rolls back menu items and translations without advancing the menu freshness timestamp
+- JSON export includes the current cafe's existing menu item IDs, default-language category names and missing enabled-language translations
+- mixed JSON imports update only matching cafe-owned IDs, generate IDs for new items, preserve omitted fields and translations, and roll back on stale data or failed writes
+- JSON export identifies assigned categories missing a default-language name and supports round trips through the same import form
 
 The repository also contains baseline example tests generated by the framework in `tests/unit`, `tests/session`, and `tests/database`.
 

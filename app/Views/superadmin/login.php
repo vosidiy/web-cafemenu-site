@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= esc($title ?? 'Superadmin sign in') ?></title>
+    <title><?= $title ?? 'Superadmin sign in' ?></title>
     <link href="<?= base_url('final.min.css') ?>" rel="stylesheet">
 </head>
 <body class="min-h-100vh bg-secondary">

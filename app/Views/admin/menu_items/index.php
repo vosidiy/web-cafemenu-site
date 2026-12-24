@@ -3,9 +3,9 @@
 <?= $this->section('content') ?>
 
 <header class="md:d-flex align-items-center justify-content-between py-4">
-    <h2 class="text-3xl"><?= esc(admin_ui('menu_items_page_title')) ?></h2>
+    <h2 class="text-3xl"><?= admin_ui('menu_items_page_title') ?></h2>
     <div class="mt-3 md:mt-0">
-       <a class="btn btn-primary" href="<?= site_url('admin/menu-items/new') ?>"><?= esc(admin_ui('new_menu_item')) ?></a>
+       <a class="btn btn-primary" href="<?= site_url('admin/menu-items/new') ?>"><?= admin_ui('new_menu_item') ?></a>
     </div>
 </header>
 
@@ -26,7 +26,7 @@
                     data-menu-search-reset
                     aria-label="<?= esc(admin_ui('clear_search_aria')) ?>"
                 >
-                    <?= esc(admin_ui('clear_search')) ?>
+                    <?= admin_ui('clear_search') ?>
                 </button>
             </div>
         </div>
@@ -35,18 +35,18 @@
             <table class="table table-hover">
                 <thead>
                 <tr>
-                    <th><?= esc(admin_ui('sort_short')) ?></th>
-                    <th><?= esc(admin_ui('photo')) ?></th>
-                    <th><?= esc(admin_ui('name')) ?></th>
-                    <th>📁 <?= esc(admin_ui('category_label')) ?></th>
-                    <th><?= esc(admin_ui('price_label')) ?></th>
-                    <th><?= esc(admin_ui('status')) ?></th>
-                    <th class="text-right"><?= esc(admin_ui('actions')) ?></th>
+                    <th><?= admin_ui('sort_short') ?></th>
+                    <th><?= admin_ui('photo') ?></th>
+                    <th><?= admin_ui('name') ?></th>
+                    <th>📁 <?= admin_ui('category_label') ?></th>
+                    <th><?= admin_ui('price_label') ?></th>
+                    <th><?= admin_ui('status') ?></th>
+                    <th class="text-right"><?= admin_ui('actions') ?></th>
                 </tr>
                 </thead>
                 <tbody data-menu-search-body>
                 <?php if ($items === []): ?>
-                    <tr><td colspan="7" class="text-center py-4 text-muted"><?= esc(admin_ui('menu_items_empty')) ?></td></tr>
+                    <tr><td colspan="7" class="text-center py-4 text-muted"><?= admin_ui('menu_items_empty') ?></td></tr>
                 <?php endif; ?>
                 <?php foreach ($items as $item): ?>
                     <tr
@@ -75,21 +75,21 @@
                         <td><?= esc($item['price']) ?></td>
                         <td>
                             <span class="badge <?= (int) $item['is_available'] === 1 ? 'bg-green-200' : 'bg-red-200' ?>">
-                                <?= (int) $item['is_available'] === 1 ? esc(admin_ui('available')) : esc(admin_ui('hidden')) ?>
+                                <?= (int) $item['is_available'] === 1 ? admin_ui('available') : admin_ui('hidden') ?>
                             </span>
                         </td>
                         <td class="text-right">
-                            <a class="btn btn-sm btn-outline" href="<?= site_url('admin/menu-items/' . $item['id'] . '/edit') ?>"><?= esc(admin_ui('edit')) ?></a>
+                            <a class="btn btn-sm btn-outline" href="<?= site_url('admin/menu-items/' . $item['id'] . '/edit') ?>"><?= admin_ui('edit') ?></a>
                             <form method="post" action="<?= site_url('admin/menu-items/' . $item['id'] . '/delete') ?>" class="d-inline">
                                 <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-sm btn-red-subtle" onclick="return confirm(<?= esc(json_encode(admin_ui('delete_menu_item_confirm'), JSON_UNESCAPED_UNICODE), 'attr') ?>)"><?= esc(admin_ui('delete')) ?></button>
+                                <button type="submit" class="btn btn-sm btn-red-subtle" onclick="return confirm(<?= esc(json_encode(admin_ui('delete_menu_item_confirm'), JSON_UNESCAPED_UNICODE), 'attr') ?>)"><?= admin_ui('delete') ?></button>
                             </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if ($items !== []): ?>
                     <tr class="d-none" data-menu-search-empty>
-                        <td colspan="7" class="text-center py-4 text-muted"><?= esc(admin_ui('nothing_found')) ?></td>
+                        <td colspan="7" class="text-center py-4 text-muted"><?= admin_ui('nothing_found') ?></td>
                     </tr>
                 <?php endif; ?>
                 </tbody>

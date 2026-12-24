@@ -15,7 +15,7 @@ $adminLanguageRedirectTo = $adminLanguageRedirectTo ?? '';
     >
         <?php foreach ($adminLanguages as $language): ?>
             <option value="<?= esc($language['code']) ?>" <?= ($adminLanguage['code'] ?? 'en') === $language['code'] ? 'selected' : '' ?>>
-                <?= esc(trim(($language['flag'] ?? '') . ' ' . ($language['native_label'] ?? $language['code']))) ?>
+                <?= trim(($language['flag'] ?? '') . ' ' . ($language['native_label'] ?? $language['code'])) ?>
             </option>
         <?php endforeach; ?>
     </select>

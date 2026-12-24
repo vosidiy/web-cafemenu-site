@@ -1,0 +1,18 @@
+__ci_last_regenerate|i:1797881621;admin_language|s:2:"uz";_ci_previous_url|s:56:"http://localhost:8888/admin/settings/import-json/preview";cafe_id|i:2;username|s:5:"daryo";menu_import_preview|a:5:{s:5:"token";s:64:"8f0fe8ca030e28ef6d61a356ac2d31ba9169bcb0be4a296dfa8d9bd7b6c5aa0a";s:7:"cafe_id";i:2;s:8:"username";s:5:"daryo";s:4:"json";s:574:"[
+{
+    "price": 32000.00,
+    "image_path": "uploads/daryo/1775580206_9ed3c3965803bd4d5b6e.png",
+    "sort_order": 0,
+    "category_name": "Салаты",
+    "translations": {
+      "ru": {
+        "name": "Оливье Super",
+        "description": "Supper Классический салат с говядиной, отварными овощами и нежным майонезом."
+      },
+      "en": {
+        "name": "Olivier Salad",
+        "description": "A classic salad with beef, boiled vegetables and mild mayonnaise."
+      }
+    }
+  }
+]";s:7:"preview";a:5:{s:4:"rows";a:1:{i:0;a:5:{s:6:"number";i:1;s:5:"group";i:0;s:7:"payload";a:6:{s:11:"category_id";i:26;s:5:"price";s:8:"32000.00";s:10:"image_path";s:49:"uploads/daryo/1775580206_9ed3c3965803bd4d5b6e.png";s:10:"sort_order";i:0;s:12:"is_available";i:1;s:12:"translations";a:2:{s:2:"ru";a:2:{s:4:"name";s:18:"Оливье Super";s:11:"description";s:135:"Supper Классический салат с говядиной, отварными овощами и нежным майонезом.";}s:2:"en";a:2:{s:4:"name";s:13:"Olivier Salad";s:11:"description";s:65:"A classic salad with beef, boiled vegetables and mild mayonnaise.";}}}s:12:"field_status";a:5:{s:5:"price";b:1;s:10:"image_path";b:1;s:10:"sort_order";b:1;s:12:"is_available";b:0;s:12:"translations";a:2:{s:2:"ru";a:2:{s:4:"name";b:1;s:11:"description";b:1;}s:2:"en";a:2:{s:4:"name";b:1;s:11:"description";b:1;}}}s:8:"warnings";a:0:{}}}s:6:"groups";a:1:{i:0;a:3:{s:11:"source_name";s:12:"Салаты";s:11:"category_id";i:26;s:5:"count";i:1;}}s:10:"categories";a:7:{i:23;a:2:{s:4:"name";s:14:"Завтрак";s:9:"is_active";b:1;}i:24;a:2:{s:4:"name";s:8:"Кофе";s:9:"is_active";b:1;}i:25;a:2:{s:4:"name";s:18:"Мороженое";s:9:"is_active";b:1;}i:26;a:2:{s:4:"name";s:12:"Салаты";s:9:"is_active";b:1;}i:27;a:2:{s:4:"name";s:8:"Супы";s:9:"is_active";b:1;}i:28;a:2:{s:4:"name";s:35:"Национальная кухня";s:9:"is_active";b:1;}i:29;a:2:{s:4:"name";s:14:"Гарниры";s:9:"is_active";b:1;}}s:9:"languages";a:3:{i:0;s:2:"ru";i:1;s:2:"en";i:2;s:2:"uz";}s:6:"errors";a:0:{}}}

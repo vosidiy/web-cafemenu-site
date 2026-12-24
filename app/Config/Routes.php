@@ -36,6 +36,11 @@ $routes->group('superadmin', static function ($routes) {
 $routes->group('admin', static function ($routes) {
     $routes->get('/', 'AdminController::index', ['filter' => 'adminauth']);
     $routes->get('settings', 'CafeSettingsController::edit', ['filter' => 'adminauth']);
+    $routes->get('settings/import-json', 'CafeSettingsController::importJson', ['filter' => 'adminauth']);
+    $routes->post('settings/import-json', 'CafeSettingsController::previewJsonImport', ['filter' => ['adminauth', 'csrf']]);
+    $routes->get('settings/import-json/preview', 'CafeSettingsController::showJsonImportPreview', ['filter' => 'adminauth']);
+    $routes->post('settings/import-json/confirm', 'CafeSettingsController::confirmJsonImport', ['filter' => ['adminauth', 'csrf']]);
+    $routes->get('settings/export-json', 'CafeSettingsController::exportJson', ['filter' => 'adminauth']);
     $routes->post('settings', 'CafeSettingsController::update', ['filter' => 'adminauth']);
     $routes->post('settings/extra-fee', 'CafeSettingsController::updateExtraFee', ['filter' => 'adminauth']);
     $routes->post('settings/password', 'CafeSettingsController::updatePassword', ['filter' => 'adminauth']);

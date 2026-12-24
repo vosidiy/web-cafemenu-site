@@ -26,7 +26,7 @@
 
             <?php foreach ($fields as $field): ?>
                 <div class="mb-4">
-                    <label class="form-label"><?= esc($labels[$field] ?? $field) ?></label>
+                    <label class="form-label"><?= $labels[$field] ?? $field ?></label>
                     <input
                         type="text"
                         name="<?= esc($field) ?>"

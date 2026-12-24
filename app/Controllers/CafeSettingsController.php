@@ -8,11 +8,18 @@ use App\Services\CafeFeeTranslationService;
 use App\Services\CafeLanguageService;
 use App\Services\CafeService;
 use App\Services\FileUploadService;
+use App\Services\MenuExportService;
+use App\Services\MenuImportService;
+use CodeIgniter\HTTP\RedirectResponse;
 use Config\Database;
+use DomainException;
 use RuntimeException;
+use Throwable;
 
 class CafeSettingsController extends BaseController
 {
+    private const IMPORT_SESSION_KEY = 'menu_import_preview';
+
     public function __construct(
         private readonly CafeService $cafeService = new CafeService(),
         private readonly FileUploadService $uploads = new FileUploadService(),
@@ -20,6 +27,8 @@ class CafeSettingsController extends BaseController
         private readonly CafeLanguageService $cafeLanguages = new CafeLanguageService(),
         private readonly CafeFeeTranslationService $feeTranslations = new CafeFeeTranslationService(),
         private readonly AdminUiTextCatalogService $adminTexts = new AdminUiTextCatalogService(),
+        private readonly MenuImportService $menuImport = new MenuImportService(),
+        private readonly MenuExportService $menuExport = new MenuExportService(),
     ) {
     }
 
@@ -33,6 +42,155 @@ class CafeSettingsController extends BaseController
             'supportedLanguages' => $this->cafeLanguages->getSupportedLanguages(),
             'cafeLanguages'      => $this->cafeLanguages->getByCafe($cafeId),
             'feeTranslations'    => $this->feeTranslations->getByCafeId($cafeId),
+        ]);
+    }
+
+    public function importJson(): string|RedirectResponse
+    {
+        $cafe = $this->cafeService->getCurrentCafe();
+        if ($cafe === null) {
+            return redirect()->to(site_url('login'));
+        }
+
+        $pending = $this->getPendingImport($cafe);
+        $json = $pending['json'] ?? $this->session->getFlashdata('import_json_text') ?? '';
+        $this->session->remove(self::IMPORT_SESSION_KEY);
+
+        return view('admin/settings/import_json', [
+            'title' => 'import_json_title',
+            'cafe' => $cafe,
+            'languages' => $this->cafeLanguages->getByCafe((int) $cafe['id']),
+            'json' => (string) $json,
+        ]);
+    }
+
+    public function previewJsonImport(): RedirectResponse
+    {
+        $cafe = $this->cafeService->getCurrentCafe();
+        if ($cafe === null) {
+            return redirect()->to(site_url('login'))->withCookies();
+        }
+
+        $this->session->remove(self::IMPORT_SESSION_KEY);
+        $input = $this->request->getPost('json_text');
+        $json = is_string($input) ? $input : '';
+        $preview = $this->menuImport->preview($cafe, $json);
+
+        if ($preview['errors'] !== [] || $preview['rows'] === []) {
+            $errors = $preview['errors'] ?: [$this->adminTexts->translate('import_json_empty_array')];
+
+            return redirect()->to(site_url('admin/settings/import-json'))->withCookies()
+                ->with('errors', $errors)
+                ->with('import_json_text', $json);
+        }
+
+        $this->session->set(self::IMPORT_SESSION_KEY, [
+            'token' => bin2hex(random_bytes(32)),
+            'cafe_id' => (int) $cafe['id'],
+            'username' => $cafe['username'],
+            'json' => $json,
+            'preview' => $preview,
+        ]);
+
+        return redirect()->to(site_url('admin/settings/import-json/preview'))->withCookies();
+    }
+
+    public function showJsonImportPreview(): string|RedirectResponse
+    {
+        $cafe = $this->cafeService->getCurrentCafe();
+        if ($cafe === null) {
+            return redirect()->to(site_url('login'));
+        }
+
+        $pending = $this->getPendingImport($cafe);
+        if (($pending['preview']['version'] ?? null) !== MenuImportService::PREVIEW_VERSION) {
+            return redirect()->to(site_url('admin/settings/import-json'))
+                ->with('error', $this->adminTexts->translate('import_json_stale_preview'));
+        }
+
+        if ($pending['preview']['errors'] !== []) {
+            return redirect()->to(site_url('admin/settings/import-json'))
+                ->with('errors', $pending['preview']['errors']);
+        }
+
+        return view('admin/settings/import_json_preview', [
+            'title' => 'import_json_preview_title',
+            'cafe' => $cafe,
+            'preview' => $pending['preview'],
+            'importToken' => $pending['token'],
+        ]);
+    }
+
+    public function confirmJsonImport(): RedirectResponse
+    {
+        $cafe = $this->cafeService->getCurrentCafe();
+        if ($cafe === null) {
+            return redirect()->to(site_url('login'))->withCookies();
+        }
+
+        $pending = $this->getPendingImport($cafe);
+        $token = $this->request->getPost('import_token');
+        $redirect = redirect()->to(site_url('admin/settings/import-json'))->withCookies();
+
+        if (($pending['preview']['version'] ?? null) !== MenuImportService::PREVIEW_VERSION
+            || ! is_string($token) || ! is_string($pending['token'])
+            || ! hash_equals($pending['token'], $token)) {
+            return $redirect->with('error', $this->adminTexts->translate('import_json_stale_preview'));
+        }
+
+        // The session lock serializes confirmation requests for this preview.
+        $this->session->remove(self::IMPORT_SESSION_KEY);
+        $assignments = $this->request->getPost('category_assignments') ?? [];
+        try {
+            if (! is_array($assignments)) {
+                throw new DomainException($this->adminTexts->translate('import_json_stale_preview'));
+            }
+            $counts = $this->menuImport->confirm($cafe, $pending['preview'], $assignments);
+        } catch (DomainException $exception) {
+            return $redirect->with('error', $exception->getMessage())
+                ->with('import_json_text', $pending['json']);
+        } catch (Throwable $exception) {
+            log_message('error', 'Menu import failed: {message}', ['message' => $exception->getMessage()]);
+            return $redirect->with('error', $this->adminTexts->translate('import_json_save_failed'))
+                ->with('import_json_text', $pending['json']);
+        }
+
+        return redirect()->to(site_url('admin'))->withCookies()
+            ->with('success', $this->adminTexts->translate('import_json_success', null, $counts));
+    }
+
+    private function getPendingImport(array $cafe): ?array
+    {
+        $pending = $this->session->get(self::IMPORT_SESSION_KEY);
+        if (! is_array($pending) || $pending['cafe_id'] !== (int) $cafe['id'] || $pending['username'] !== $cafe['username']) {
+            return null;
+        }
+
+        return $pending;
+    }
+
+    public function exportJson(): string|RedirectResponse
+    {
+        $cafe = $this->cafeService->getCurrentCafe();
+        if ($cafe === null) {
+            return redirect()->to(site_url('login'));
+        }
+
+        $cafeId = (int) $cafe['id'];
+        $export = $this->menuExport->build($cafeId);
+        $items = $export['items'];
+
+        return view('admin/settings/export_json', [
+            'title' => 'export_json_title',
+            'cafe' => $cafe,
+            'languages' => $this->cafeLanguages->getByCafe($cafeId),
+            'missingCategories' => $export['missing_categories'],
+            'defaultLanguage' => $export['default_language'],
+            'itemCount' => count($items ?? []),
+            'json' => $items === null ? null : json_encode(
+                $items,
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+            ),
         ]);
     }
 
